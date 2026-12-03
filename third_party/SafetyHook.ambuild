@@ -1,0 +1,37 @@
+# Build the pinned AlliedModders SafetyHook source with its upstream flags,
+# retaining the extension's new/delete visibility policy on Linux.
+import os
+
+root = os.path.join(builder.currentSourcePath, 'safetyhook')
+builder.AddConfigureFile(os.path.join(root, 'AMBuilder'))
+
+project = builder.StaticLibraryProject('safetyhook')
+project.sources = [os.path.join(root, 'src', name) for name in (
+    'allocator.cpp', 'easy.cpp', 'inline_hook.cpp', 'mid_hook.cpp',
+    'utility.cpp', 'vmt_hook.cpp',
+)]
+project.sources += [os.path.join(root, 'zydis', 'Zydis.c')]
+
+for target in SafetyHook.all_targets:
+    binary = project.Configure(target, project.name, 'Release - {}'.format(target.target.arch))
+    compiler = binary.compiler
+    compiler.cxxflags = []
+    compiler.cflags = []
+    compiler.defines = []
+    compiler.includes = []
+    compiler.cxxincludes = []
+    if compiler.target.platform == 'windows':
+        compiler.cflags += ['/W4']
+        compiler.cxxflags += ['/EHsc', '/permissive-', '/w14640', '/std:c++17']
+        binary.sources += [os.path.join(root, 'src', 'os.windows.cpp')]
+    elif compiler.target.platform == 'linux':
+        compiler.cflags += ['-Werror', '-Wall', '-Wextra', '-pedantic', '-Wshadow',
+                            '-Wno-unused-const-variable', '-Wno-unused-function', '-fPIC']
+        compiler.cxxflags += ['-Wnon-virtual-dtor', '-Wno-format', '-std=c++17',
+                              '-fvisibility-global-new-delete=force-hidden']
+        binary.sources += [os.path.join(root, 'src', 'os.linux.cpp')]
+    else:
+        raise ValueError('Unsupported SafetyHook platform: {}'.format(compiler.target.platform))
+    compiler.includes += [os.path.join(root, 'include'), os.path.join(root, 'zydis')]
+
+SafetyHook.libsafetyhook = builder.Add(project)

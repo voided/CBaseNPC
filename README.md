@@ -58,6 +58,11 @@ with a navigation mesh to try path following.
 The extension uses AMBuild 2.2, the TF2 HL2SDK, SourceMod and Metamod:Source
 headers, and static libffi. Run `git submodule update --init --recursive` to
 check out SafetyHook.
+Linux builds require Clang 18 or later (Clang 22 in CI). The extension and
+SafetyHook hide global allocation operators, and Linux packages are checked for
+libstdc++ export collisions. Run `python tools/verify_linux_symbols.py build/package`
+against a local package to perform the same check.
+
 The CI workflow shows the dependency branches and build commands used for
 the Windows and Linux packages. [Build workflow](.github/workflows/ci.yml)
 

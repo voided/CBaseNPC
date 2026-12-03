@@ -400,6 +400,9 @@ class ExtensionConfig(object):
     cxx.cflags += ['/Oy-']
 
   def configure_linux(self, cxx):
+    if cxx.family != 'clang' or cxx.version < 'clang-18':
+      raise Exception('Linux extensions require Clang 18 or later to hide global new/delete operators.')
+    cxx.cxxflags += ['-fvisibility-global-new-delete=force-hidden']
     cxx.defines += ['_LINUX', 'POSIX', 'LINUX']
     cxx.linkflags += ['-Wl,--exclude-libs,ALL', '-lm']
     if cxx.vendor == 'gcc':
@@ -648,7 +651,9 @@ class SafetyHookShim(object):
 if Extension.build_extension():
   SafetyHook = SafetyHookShim()
   SafetyHook.all_targets = Extension.all_targets
-  builder.Build(os.path.join('third_party/safetyhook/AMBuilder'), {'SafetyHook': SafetyHook })
+  # The upstream SafetyHook recipe resets compiler flags, so use our local
+  # wrapper to retain the visibility setting without modifying the submodule.
+  builder.Build(os.path.join('third_party/SafetyHook.ambuild'), {'SafetyHook': SafetyHook })
   Extension.libsafetyhook = SafetyHook.libsafetyhook
 
 if Extension.use_auto_versioning():
