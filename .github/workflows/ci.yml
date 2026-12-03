@@ -183,6 +183,9 @@ jobs:
             extension_dir+=/x64
           fi
           test -s "$extension_dir/cbasenpc.ext.2.tf2.$EXTENSION_SUFFIX"
+          if [ "$RUNNER_OS" = Linux ]; then
+            "$PYTHON" ../tools/verify_linux_symbols.py package
+          fi
 
       - name: Add example plugins to package
         uses: actions/download-artifact@v8
