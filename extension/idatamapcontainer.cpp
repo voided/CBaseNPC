@@ -1,15 +1,11 @@
 
 #include "idatamapcontainer.h"
 #include "helpers.h"
-#include "sh_pagealloc.h"
+#include <cstring>
+#include <memory>
+#include <new>
+#include <mathlib/vmatrix.h>
 #include "baseentityoutput.h"
-
-// For datamap cache deletion hacking purposes
-#include <am-hashmap.h>
-#include <sm_namehashset.h>
-#include <sh_stack.h>
-
-extern ConVar* sourcemod_version;
 
 IDataMapContainer::IDataMapContainer()
 {
@@ -98,45 +94,55 @@ void IDataMapContainer::BeginDataDesc()
 	DestroyDataDesc();
 }
 
-int g_DataMapDescFieldSizes[] = {
-	0,						// FIELD_VOID
-	sizeof(float), 			// FIELD_FLOAT
-	sizeof(int),			// FIELD_STRING
-	3 * sizeof(float),		// FIELD_VECTOR
-	4 * sizeof(float),		// FIELD_QUATERNION
-	sizeof(int),			// FIELD_INTEGER
-	sizeof(char),			// FIELD_BOOLEAN
-	sizeof(short),			// FIELD_SHORT
-	sizeof(char),			// FIELD_CHARACTER
-	sizeof(int),			// FIELD_COLOR32
-	0,						// FIELD_EMBEDDED
-	0,						// FIELD_CUSTOM
-	sizeof(int),			// FIELD_CLASSPTR
-	sizeof(int),			// FIELD_EHANDLE
-	sizeof(int),			// FIELD_EDICT
-	3 * sizeof(float),		// FIELD_POSITION_VECTOR
-	sizeof(float),			// FIELD_TIME
-	sizeof(int),			// FIELD_TICK
-	sizeof(int),			// FIELD_MODELNAME
-	sizeof(int),			// FIELD_SOUNDNAME
-	sizeof(int),			// FIELD_INPUT
-	
-	// FIELD_FUNCTION
-#ifdef POSIX
-	sizeof(uint64),
-#else
-	sizeof(int *),
-#endif
-
-	16 * sizeof(float),		// FIELD_VMATRIX
-	16 * sizeof(float),		// FIELD_VMATRIX_WORLDSPACE
-	12 * sizeof(float),		// FIELD_MATRIX3X4_WORLDSPACE
-	2 * sizeof(float),		// FIELD_INTERVAL
-	sizeof(int),			// FIELD_MODELINDEX
-	sizeof(int),			// FIELD_MATERIALINDEX
-	2 * sizeof(float),		// FIELD_VECTOR2D
-
+namespace
+{
+struct DataMapFieldLayout
+{
+	size_t size;
+	size_t alignment;
 };
+
+template <typename T>
+constexpr DataMapFieldLayout FieldLayout()
+{
+	return {sizeof(T), alignof(T)};
+}
+
+constexpr DataMapFieldLayout g_DataMapFieldLayouts[] = {
+	{},                         // FIELD_VOID
+	FieldLayout<float>(),        // FIELD_FLOAT
+	FieldLayout<string_t>(),     // FIELD_STRING
+	FieldLayout<Vector>(),       // FIELD_VECTOR
+	FieldLayout<Quaternion>(),   // FIELD_QUATERNION
+	FieldLayout<int>(),          // FIELD_INTEGER
+	FieldLayout<bool>(),         // FIELD_BOOLEAN
+	FieldLayout<short>(),        // FIELD_SHORT
+	FieldLayout<char>(),         // FIELD_CHARACTER
+	FieldLayout<color32>(),      // FIELD_COLOR32
+	{},                         // FIELD_EMBEDDED (type-specific storage)
+	{},                         // FIELD_CUSTOM (type-specific storage)
+	FieldLayout<CBaseEntity*>(), // FIELD_CLASSPTR
+	FieldLayout<CBaseHandle>(),  // FIELD_EHANDLE
+	FieldLayout<edict_t*>(),     // FIELD_EDICT
+	FieldLayout<Vector>(),       // FIELD_POSITION_VECTOR
+	FieldLayout<float>(),        // FIELD_TIME
+	FieldLayout<int>(),          // FIELD_TICK
+	FieldLayout<string_t>(),     // FIELD_MODELNAME
+	FieldLayout<string_t>(),     // FIELD_SOUNDNAME
+	{},                         // FIELD_INPUT (no storage allocated by CBaseNPC)
+	FieldLayout<inputfunc_t>(),  // FIELD_FUNCTION
+	FieldLayout<VMatrix>(),      // FIELD_VMATRIX
+	FieldLayout<VMatrix>(),      // FIELD_VMATRIX_WORLDSPACE
+	FieldLayout<matrix3x4_t>(),  // FIELD_MATRIX3X4_WORLDSPACE
+	FieldLayout<interval_t>(),   // FIELD_INTERVAL
+	FieldLayout<int>(),          // FIELD_MODELINDEX
+	FieldLayout<int>(),          // FIELD_MATERIALINDEX
+	FieldLayout<Vector2D>(),     // FIELD_VECTOR2D
+};
+
+static_assert(sizeof(g_DataMapFieldLayouts) / sizeof(g_DataMapFieldLayouts[0]) == FIELD_TYPECOUNT);
+static_assert(sizeof(color32) == sizeof(int));
+}
 
 size_t GetAlignedOffset( size_t offset, size_t align, size_t* padding = nullptr )
 {
@@ -146,30 +152,6 @@ size_t GetAlignedOffset( size_t offset, size_t align, size_t* padding = nullptr 
 	if ( padding ) *padding = pad;
 
 	return offset + pad;
-}
-
-size_t GetAlignedOffset( size_t offset, fieldtype_t fieldType, size_t* padding = nullptr )
-{
-	size_t size;
-
-	switch ( fieldType )
-	{
-		case FIELD_VECTOR:
-		case FIELD_QUATERNION:
-		case FIELD_POSITION_VECTOR:
-		case FIELD_VMATRIX:
-		case FIELD_VMATRIX_WORLDSPACE:
-		case FIELD_MATRIX3X4_WORLDSPACE:
-		case FIELD_INTERVAL:
-		case FIELD_VECTOR2D:
-			size = 4;
-			break;
-		default:
-			size = g_DataMapDescFieldSizes[fieldType];
-			break;
-	}
-
-	return GetAlignedOffset( offset, size, padding );
 }
 
 void IDataMapContainer::EndDataDesc()
@@ -182,14 +164,16 @@ void IDataMapContainer::EndDataDesc()
 		m_vecEntityDataTypeDescriptors.AddToTail( { FIELD_VOID, 0, {0,0}, 0, 0, 0, 0, 0, 0 } );
 	}
 
-	m_DataMapDescSizeInBytes = GetAlignedOffset( m_DataMapDescSizeInBytes, sizeof(void*) );
+	const size_t startOffset = GetDataDescOffset();
+	m_DataMapDescSizeInBytes = GetAlignedOffset(startOffset + m_DataMapDescSizeInBytes, alignof(void*)) - startOffset;
 }
 
 void IDataMapContainer::DefineField(const char* name, fieldtype_t fieldType, unsigned short count, short flags, const char* externalName, float fieldTolerance)
 {
 	size_t padding = 0;
-	int fieldOffset = GetAlignedOffset( GetDataDescOffset() + m_DataMapDescSizeInBytes, fieldType, &padding );
-	int fieldSizeInBytes = g_DataMapDescFieldSizes[fieldType] * count;
+	const auto& layout = g_DataMapFieldLayouts[fieldType];
+	int fieldOffset = GetAlignedOffset( GetDataDescOffset() + m_DataMapDescSizeInBytes, layout.alignment, &padding );
+	int fieldSizeInBytes = layout.size * count;
 
 	name = name ? strdup(name) : NULL;
 	externalName = externalName ? strdup(externalName) : NULL;
@@ -209,6 +193,23 @@ void IDataMapContainer::DefineField(const char* name, fieldtype_t fieldType, uns
 	});
 
 	m_DataMapDescSizeInBytes += padding + fieldSizeInBytes;
+}
+
+void IDataMapContainer::InitializeEntityHandles(void* object) const
+{
+	if (!object)
+		return;
+
+	for (int i = 0; i < m_vecEntityDataTypeDescriptors.Count(); ++i)
+	{
+		const auto& field = m_vecEntityDataTypeDescriptors[i];
+		if (field.fieldType != FIELD_EHANDLE || (field.flags & FTYPEDESC_INPUT))
+			continue;
+
+		auto* storage = static_cast<uint8_t*>(object) + field.fieldOffset[TD_OFFSET_NORMAL];
+		for (unsigned int element = 0; element < field.fieldSize; ++element)
+			new (storage + element * sizeof(CBaseHandle)) CBaseHandle();
+	}
 }
 
 // from sourcemod/public/compat_wrappers.h
@@ -312,10 +313,11 @@ bool IDataMapContainer::GetObjectData( void* obj, const char* prop, int &data, i
 		case FIELD_MATERIALINDEX:
 		case FIELD_INTEGER:
 		case FIELD_COLOR32:
-			data = *(int32_t*)((int8_t*)obj + offset);
+			std::memcpy(&data, (int8_t*)obj + offset, sizeof(data));
 			return true;
 		case FIELD_CHARACTER:
 			data = *((int8_t*)obj + offset);
+			return true;
 		case FIELD_BOOLEAN:
 			data = *(bool*)((int8_t*)obj + offset);
 			return true;
@@ -345,7 +347,7 @@ bool IDataMapContainer::SetObjectData( void* obj, const char* prop, int data, in
 		case FIELD_MATERIALINDEX:
 		case FIELD_INTEGER:
 		case FIELD_COLOR32:
-			*(int32_t*)((int8_t*)obj + offset) = data;
+			std::memcpy((int8_t*)obj + offset, &data, sizeof(data));
 			return true;
 		case FIELD_CHARACTER:
 			*((int8_t*)obj + offset) = (int8_t)data;
@@ -758,97 +760,59 @@ bool IDataMapContainer::GetObjectDataEx(void* obj, const char* prop, char** data
 	return false;
 }
 
-SourceHook::CPageAlloc g_InputFuncAlloc;
-
-IEntityDataMapInputFuncDelegate::IEntityDataMapInputFuncDelegate()
+namespace
 {
-	m_pInputFuncPtr = nullptr;
+struct EntityInputCallInterface
+{
+	ffi_cif cif;
+	ffi_type* args[2] = { &ffi_type_pointer, &ffi_type_pointer };
 
-	Alloc();
+	// The engine passes the receiver and the address of the inputdata_t reference.
+#if defined(_WIN32) && defined(_M_IX86)
+	static constexpr ffi_abi abi = FFI_THISCALL;
+#else
+	static constexpr ffi_abi abi = FFI_DEFAULT_ABI;
+#endif
+	const ffi_status status = ffi_prep_cif(&cif, abi, 2, &ffi_type_void, args);
+};
 }
 
-void IEntityDataMapInputFuncDelegate::Alloc()
+bool IEntityDataMapInputFuncDelegate::Prepare(inputfunc_t& inputFunc)
 {
-	if (m_pInputFuncPtr)
-		return;
+	static EntityInputCallInterface call;
+	if (call.status != FFI_OK)
+		return false;
 
-	uint32_t thisAddr = (uint32_t)this;
-	uint32_t callFuncAddr = (uint32_t)(&IEntityDataMapInputFuncDelegate::HandleInput);
+	void* code = nullptr;
+	m_pClosure = static_cast<ffi_closure*>(ffi_closure_alloc(sizeof(ffi_closure), &code));
+	if (!m_pClosure || ffi_prep_closure_loc(m_pClosure, &call.cif, HandleInput, this, code) != FFI_OK)
+		return false;
 
-	uint8_t funcBytes[] = { 
-#ifdef WIN32
-		// MSVC __thiscall
-		0x55,									// push ebp
-		0x89, 0xe5,								// mov ebp, esp
-		0x57,									// push edi
-		0x51,									// push ecx
-		0x8B, 0x7D, 0x08,						// mov edi, [ebp+8] (inputdata_t*)
-		0x57,									// push edi
-		0x51,									// push ecx (CBaseEntity*)
-		0x68, 0, 0, 0, 0,						// push thisAddr
-		0xBA, 0, 0, 0, 0, 						// mov edx, callFuncAddr
-		0xFF, 0xD2,								// call edx
-		0x83, 0xC4, 0x0C,						// add esp,12
-		0x59,									// pop ecx
-		0x5f,									// pop edi
-		0x89, 0xec,								// mov esp, ebp
-		0x5d,									// pop ebp
-		0xc2, 0x04, 0x00						// ret 4
+#ifdef _MSC_VER
+	// CBaseEntity uses the MSVC single-inheritance member pointer layout.
+	static_assert(sizeof(inputFunc) == sizeof(code));
+	std::memcpy(&inputFunc, &code, sizeof(inputFunc));
 #else
-		// GCC __thiscall
-		0x55,									// push ebp
-		0x89, 0xE5,								// mov ebp, esp
-		0x52,									// push edx
-		0x57,									// push edi
-		0x8B, 0x7D, 0x0C,						// mov edi, [ebp+12] (inputdata_t*)
-		0x57,									// push edi
-		0x8B, 0x7D, 0x08,						// mov edi, [ebp+8] (CBaseEntity*)
-		0x57,									// push edi
-		0x68, 0, 0, 0, 0,						// push thisAddr
-		0xBA, 0, 0, 0, 0,						// mov edx, callFuncAddr
-		0xFF, 0xD2,								// call edx
-		0x83, 0xC4, 0x0C,						// add esp,12
-		0x5A,									// pop edi
-		0x5F,									// pop edx
-		0x89, 0xEC,								// mov esp, ebp
-		0x5D,									// pop ebp
-		0xC3									// ret
+	// The Itanium ABI also stores the adjustment to apply to the receiver.
+	const struct { void* code; intptr_t adjustment; } member = { code, 0 };
+	static_assert(sizeof(inputFunc) == sizeof(member));
+	std::memcpy(&inputFunc, &member, sizeof(inputFunc));
 #endif
-	};
-
-	m_iInputFuncSize = sizeof(funcBytes);
-	m_pInputFuncPtr = g_InputFuncAlloc.Alloc(m_iInputFuncSize);
-
-	if (m_pInputFuncPtr)
-	{
-		g_InputFuncAlloc.SetRW(m_pInputFuncPtr);
-
-#ifdef WIN32
-		*((uint32_t*)(&funcBytes[11])) = thisAddr;
-		*((uint32_t*)(&funcBytes[16])) = callFuncAddr;
-#else
-		*((uint32_t*)(&funcBytes[14])) = thisAddr;
-		*((uint32_t*)(&funcBytes[19])) = callFuncAddr;
-#endif
-
-		memcpy(m_pInputFuncPtr, funcBytes, m_iInputFuncSize);
-
-		g_InputFuncAlloc.SetRE(m_pInputFuncPtr);
-	}
+	return true;
 }
 
-void IEntityDataMapInputFuncDelegate::Free()
+void IEntityDataMapInputFuncDelegate::HandleInput(ffi_cif*, void*, void** args, void* userData)
 {
-	if (!m_pInputFuncPtr)
-		return;
-	
-	g_InputFuncAlloc.Free(m_pInputFuncPtr);
-	m_pInputFuncPtr = nullptr;
+	auto* delegate = static_cast<IEntityDataMapInputFuncDelegate*>(userData);
+	auto* entity = *static_cast<CBaseEntity**>(args[0]);
+	auto* data = *static_cast<inputdata_t**>(args[1]);
+	delegate->OnInput(entity, *data);
 }
 
 IEntityDataMapInputFuncDelegate::~IEntityDataMapInputFuncDelegate()
 {
-	Free();
+	if (m_pClosure)
+		ffi_closure_free(m_pClosure);
 }
 
 void IEntityDataMapContainer::DestroyDataDesc()
@@ -858,96 +822,11 @@ void IEntityDataMapContainer::DestroyDataDesc()
 	m_pEntityInputFuncDelegates.PurgeAndDeleteElements();
 }
 
-// https://github.com/alliedmodders/sourcemod/blob/38eecd5ece26b2469560db1822511a7e2685286e/core/HalfLife2.h#L263
-struct CHalfLife2
-{
-	struct DataMapCacheInfo12
-	{
-		static inline bool matches(const char *name, const DataMapCacheInfo12 &info)
-		{
-			return strcmp(name, info.name.c_str()) == 0;
-		}
-		static inline uint32_t hash(const detail::CharsAndLength &key)
-		{
-			return key.hash();
-		}
-
-		DataMapCacheInfo12()
-			: name(), info{nullptr, 0}
-		{
-		}
-
-		std::string name;
-		sm_datatable_info_t info;
-	};
-	typedef NameHashSet<DataMapCacheInfo12> DataMapCache12;
-
-	struct DataMapCachePolicy11
-	{
-		static inline bool matches(const char *name, const sm_datatable_info_t &info)
-		{
-			return strcmp(name, info.prop->fieldName) == 0;
-		}
-		static inline uint32_t hash(const detail::CharsAndLength &key)
-		{
-			return key.hash();
-		}
-	};
-	typedef NameHashSet<sm_datatable_info_t, DataMapCachePolicy11> DataMapCache11;
-
-	typedef ke::HashMap<datamap_t *, void *, ke::PointerPolicy<datamap_t> > DataTableMap;
-	typedef ke::HashMap<datamap_t *, DataMapCache11 *, ke::PointerPolicy<datamap_t> > DataTableMap11;
-	typedef ke::HashMap<datamap_t *, DataMapCache12 *, ke::PointerPolicy<datamap_t> > DataTableMap12;
-
-	void** vptr;
-	NameHashSet<void *> m_Classes;
-	DataTableMap m_Maps;
-};
-
 void IEntityDataMapContainer::DestroyDataDescMap()
 {
-	if (!m_pDataMap)
-	{
-		return;
-	}
+	if (m_pDataMap)
+		gamehelpers->RemoveDataTableCache(m_pDataMap);
 
-	// HACK: Force gamehelpers (CHalfLife2 *) to delete the cache of our datamap if it exists.
-	CHalfLife2* pHL2 = reinterpret_cast<CHalfLife2*>(gamehelpers);
-
-	const char* value = sourcemod_version->GetString();
-	if (strncmp("1.12.0.", value, 7) == 0)
-	{
-		int rev = std::atoi(&value[7]);
-		if (rev >= 6998)
-		{
-			auto maps12 = (CHalfLife2::DataTableMap12*)(&(pHL2->m_Maps));
-			auto result = maps12->find( m_pDataMap );
-			if (result.found())
-			{
-				auto cache = result->value;
-				if (cache)	
-				{
-					delete cache;
-				}
-
-				maps12->remove( result );
-			}
-			IDataMapContainer::DestroyDataDescMap();
-			return;
-		}
-	}
-
-	auto maps11 = (CHalfLife2::DataTableMap11*)(&(pHL2->m_Maps));
-	auto result = maps11->find( m_pDataMap );
-	if (result.found())
-	{
-		auto cache = result->value;
-		if (cache)	
-		{
-			delete cache;
-		}
-		maps11->remove( result );
-	}
 	IDataMapContainer::DestroyDataDescMap();
 }
 
@@ -961,8 +840,13 @@ void IEntityDataMapContainer::DefineKeyField(const char* name, fieldtype_t field
 	DefineField(name, fieldType, 1, FTYPEDESC_KEY | FTYPEDESC_SAVE, strdup(mapname), 0);
 }
 
-void IEntityDataMapContainer::DefineInputFunc(const char* name, fieldtype_t fieldType, const char* mapname, IEntityDataMapInputFuncDelegate *pDelegate)
+bool IEntityDataMapContainer::DefineInputFunc(const char* name, fieldtype_t fieldType, const char* mapname, IEntityDataMapInputFuncDelegate* pDelegate)
 {
+	std::unique_ptr<IEntityDataMapInputFuncDelegate> delegate(pDelegate);
+	inputfunc_t inputFunc;
+	if (!delegate->Prepare(inputFunc))
+		return false;
+
 	name = name ? strdup(name) : NULL;
 	mapname = mapname ? strdup(mapname) : NULL;
 
@@ -974,25 +858,22 @@ void IEntityDataMapContainer::DefineInputFunc(const char* name, fieldtype_t fiel
 		FTYPEDESC_INPUT,
 		mapname,
 		NULL, 
-		NULL, NULL,
+		inputFunc, NULL,
 		0,
 		NULL,
 		0,
 		0
 	};
 
-	m_pEntityInputFuncDelegates.AddToTail(pDelegate);
-	
-	// this shuts up the compiler
-	*(uint32_t*)(&(typeDesc.inputFunc)) = (uint32_t)pDelegate->m_pInputFuncPtr;
-
+	m_pEntityInputFuncDelegates.AddToTail(delegate.release());
 	m_vecEntityDataTypeDescriptors.AddToTail(typeDesc);
+	return true;
 }
 
 void IEntityDataMapContainer::DefineOutput(const char* name, const char* mapname)
 {
 	size_t padding = 0;
-	int fieldOffset = GetAlignedOffset( GetDataDescOffset() + m_DataMapDescSizeInBytes, sizeof(int*), &padding );
+	int fieldOffset = GetAlignedOffset( GetDataDescOffset() + m_DataMapDescSizeInBytes, alignof(CBaseEntityOutput), &padding );
 	int fieldSizeInBytes = sizeof(CBaseEntityOutput);
 
 	name = name ? strdup(name) : NULL;
@@ -1020,6 +901,8 @@ void IEntityDataMapContainer::CreateFields(CBaseEntity* pEntity)
 {
 	if (!m_pDataMap)
 		return;
+
+	InitializeEntityHandles(pEntity);
 	
 	for (int i = 0; i < m_pDataMap->dataNumFields; i++)
 	{

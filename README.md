@@ -18,9 +18,10 @@ game events.
 
 ## Installation
 
-The release packages target **32-bit TF2 dedicated servers on Linux and Windows**
-with SourceMod 1.12 and Metamod:Source 1.12. CBaseNPC uses SourceMod's bundled
-BinTools, SDKTools, and SDKHooks extensions.
+CBaseNPC 2.0 supports **32-bit and 64-bit TF2 dedicated servers on Linux and
+Windows** with SourceMod 1.13 and Metamod:Source 1.12. Each OS package includes
+both architectures. CBaseNPC uses SourceMod's bundled BinTools, SDKTools, and
+SDKHooks extensions.
 [SourceMod](https://www.sourcemod.net/), [Metamod:Source](https://www.metamodsource.net/)
 
 1. Download the archive for your server's OS from
@@ -35,9 +36,13 @@ BinTools, SDKTools, and SDKHooks extensions.
 ## Writing a plugin
 
 Add `#include <cbasenpc>` to your SourcePawn plugin and compile it with the
-SourceMod 1.12 compiler. The main include defines `CBaseNPC` and pulls in the
+SourceMod 1.13 compiler. The main include defines `CBaseNPC` and pulls in the
 entity, navigation, and NextBot APIs.
 [`cbasenpc.inc`](scripting/include/cbasenpc.inc)
+
+If upgrading from CBaseNPC 1.x, recompile your plugins. On x64, use the provided
+`Address` getters and constructors instead of casting methodmaps to raw pointers,
+and use SourceMod's `Address` type when working with engine addresses.
 
 - The basic example registers admin commands to spawn a test NPC, teleport it,
   and assign it a goal. [`cbasenpc_example.sp`](scripting/cbasenpc_example.sp)
@@ -50,8 +55,9 @@ with a navigation mesh to try path following.
 
 ## Building from source
 
-The extension uses AMBuild 2.2, the TF2 HL2SDK, and SourceMod and Metamod:Source
-headers. Run `git submodule update --init --recursive` to check out SafetyHook.
+The extension uses AMBuild 2.2, the TF2 HL2SDK, SourceMod and Metamod:Source
+headers, and static libffi. Run `git submodule update --init --recursive` to
+check out SafetyHook.
 The CI workflow shows the dependency branches and build commands used for
 the Windows and Linux packages. [Build workflow](.github/workflows/ci.yml)
 

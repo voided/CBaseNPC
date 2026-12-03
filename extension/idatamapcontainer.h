@@ -1,6 +1,7 @@
 #ifndef _DATAMAPHANDLER_H_
 #define _DATAMAPHANDLER_H_
 
+#include <ffi.h>
 #include <itoolentity.h>
 #include <tier0/platform.h>
 #include <IEngineTrace.h>
@@ -69,6 +70,9 @@ public:
 	// Finds the data offset using the provided info.
 	virtual bool GetDataOffset( const sm_datatable_info_t &info, int &offset, int element=0, char* error=nullptr, size_t maxlen=0 ) const;
 
+	// Initializes entity handle fields to the SDK's invalid handle value.
+	void InitializeEntityHandles(void* object) const;
+
 	// Gets data stored at the int/short/char/bool within the provided object.
 	// This class's datamap is used to calculate offsets.
 	virtual bool GetObjectData( void* obj, const char* prop, int &data, int element=0, char* error=nullptr, size_t maxlen=0 );
@@ -122,22 +126,18 @@ protected:
 
 class IEntityDataMapInputFuncDelegate
 {
-protected:
-	void* m_pInputFuncPtr;
-	int m_iInputFuncSize;
-
 public:
-	IEntityDataMapInputFuncDelegate();
+	IEntityDataMapInputFuncDelegate() = default;
+	IEntityDataMapInputFuncDelegate(const IEntityDataMapInputFuncDelegate&) = delete;
+	IEntityDataMapInputFuncDelegate& operator=(const IEntityDataMapInputFuncDelegate&) = delete;
 	virtual ~IEntityDataMapInputFuncDelegate();
-	virtual void Alloc();
-	virtual void Free();
-	virtual void OnInput(CBaseEntity* pEntity, inputdata_t &data)=0;
+	virtual void OnInput(CBaseEntity* pEntity, inputdata_t& data) = 0;
 
 private:
-	static void HandleInput(IEntityDataMapInputFuncDelegate* pDelegate, CBaseEntity* pEntity, inputdata_t &data)
-	{
-		pDelegate->OnInput(pEntity, data);
-	}
+	bool Prepare(inputfunc_t& inputFunc);
+	static void HandleInput(ffi_cif*, void*, void** args, void* userData);
+
+	ffi_closure* m_pClosure = nullptr;
 
 	friend class IEntityDataMapContainer;
 };
@@ -163,7 +163,7 @@ public:
 
 	// Assigns an input function to a plugin callback for use with the entity
 	// I/O system.
-	virtual void DefineInputFunc(const char* name, fieldtype_t fieldType, const char* mapname, IEntityDataMapInputFuncDelegate* inputFunc);
+	virtual bool DefineInputFunc(const char* name, fieldtype_t fieldType, const char* mapname, IEntityDataMapInputFuncDelegate* inputFunc);
 
 	// Adds an output for use with the entity I/O system.
 	virtual void DefineOutput(const char* name, const char* externalName);
