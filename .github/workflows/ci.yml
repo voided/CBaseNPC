@@ -1,10 +1,10 @@
-name: Experimental x64 CI
+name: CI
 
 on:
   push:
-    branches: [feature/x64]
+    branches: [master, 'feature/**']
   pull_request:
-    branches: [feature/x64]
+    branches: [master, 'feature/**']
   workflow_dispatch:
 
 permissions:
@@ -193,25 +193,24 @@ jobs:
       - name: Upload package artifact
         uses: actions/upload-artifact@v7
         with:
-          name: experimental-${{ matrix.target.os_name }}-${{ matrix.target.arch }}
+          name: pkg-${{ matrix.target.os_name }}-${{ matrix.target.arch }}
           path: build/package/
           if-no-files-found: error
 
       - name: Upload release version
-        if: matrix.target.os_name == 'linux' && matrix.target.arch == 'x86_64' && github.ref == 'refs/heads/feature/x64'
+        if: matrix.target.os_name == 'linux' && matrix.target.arch == 'x86_64'
         uses: actions/upload-artifact@v7
         with:
           name: release-version
           path: build/includes/git_action_release
           if-no-files-found: error
 
-  release:
-    name: Publish experimental x64 prerelease
+  package:
+    name: Assemble release packages
     needs: build-extension
-    if: github.ref == 'refs/heads/feature/x64' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     steps:
       - name: Download artifacts
         uses: actions/download-artifact@v8
@@ -223,22 +222,51 @@ jobs:
         run: |
           version=$(cat artifacts/release-version/git_action_release)
           mkdir assets
-          tar -czf "assets/cbasenpc${version}-experimental-x64-linux.tar.gz" -C artifacts/experimental-linux-x86_64 addons
-          (cd artifacts/experimental-windows-x86_64 && python3 -m zipfile -c "../../assets/cbasenpc${version}-experimental-x64-windows.zip" addons)
+          for os in linux windows; do
+            package="artifacts/pkg-$os-x86"
+            extensions="$package/addons/sourcemod/extensions"
+            mkdir -p "$extensions/x64"
+            cp -a "artifacts/pkg-$os-x86_64/addons/sourcemod/extensions/x64/." "$extensions/x64/"
+            case "$os" in
+              linux) suffix=so ;;
+              windows) suffix=dll ;;
+            esac
+            test -s "$extensions/cbasenpc.ext.2.tf2.$suffix"
+            test -s "$extensions/x64/cbasenpc.ext.2.tf2.$suffix"
+          done
+          tar -czf "assets/cbasenpc${version}_linux.tar.gz" -C artifacts/pkg-linux-x86 addons
+          (cd artifacts/pkg-windows-x86 && python3 -m zipfile -c "../../assets/cbasenpc${version}_windows.zip" addons)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-packages
+          path: assets/
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: package
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release packages
+        uses: actions/download-artifact@v8
+        with:
+          name: release-packages
+          path: assets
 
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.package.outputs.version }}
+          VERSION: ${{ needs.package.outputs.version }}
         run: |
-          tag="$VERSION-experimental-x64-${GITHUB_SHA:0:12}"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            exit 0
-          fi
-          gh release create "$tag" assets/* \
+          gh release create "$VERSION" assets/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "CBaseNPC $VERSION Experimental x64" \
-            --prerelease --latest=false \
-            --notes "Experimental 64-bit TF2 build for SourceMod 1.13, built from $GITHUB_SHA."
+            --title "CBaseNPC $VERSION" \
+            --latest \
+            --notes "Supports 32-bit and 64-bit TF2 dedicated servers with SourceMod 1.13 and Metamod:Source 1.12. Recompile plugins with the SourceMod 1.13 compiler and review the README's 2.x migration notes. Automated release built from $GITHUB_SHA."

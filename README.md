@@ -18,15 +18,15 @@ game events.
 
 ## Installation
 
-CBaseNPC 2.x experimental releases target **64-bit TF2 dedicated servers on
-Linux and Windows** with SourceMod 1.13 and Metamod:Source 1.12. CBaseNPC uses
+CBaseNPC 2.x releases target **32-bit and 64-bit TF2 dedicated servers on
+Linux and Windows** with SourceMod 1.13 and Metamod:Source 1.12. Each OS
+archive contains both architectures. CBaseNPC uses
 SourceMod's bundled BinTools, SDKTools, and SDKHooks extensions. The 1.x
 releases target 32-bit servers on SourceMod 1.12.
 [SourceMod](https://www.sourcemod.net/), [Metamod:Source](https://www.metamodsource.net/)
 
 1. Download the archive for your server's OS from
-   [Releases](https://github.com/voided/CBaseNPC/releases). Look for
-   **Experimental x64** in the release title.
+   [Releases](https://github.com/voided/CBaseNPC/releases).
 2. Extract it into the server's `tf/` directory so that the archive's
    `addons/` folder merges with the existing one. Keep
    `addons/sourcemod/gamedata/cbasenpc.txt` paired with the extension binary
@@ -77,7 +77,8 @@ Metamod:Source 1.12, and static libffi. Run
 `--targets=x86`, or under `x86_64/include` and `x86_64/lib` for
 `--targets=x86_64`. Build libffi with position-independent code on Linux.
 On Windows, use a static CRT build such as the vcpkg `windows-static` triplet.
-The branch workflow builds both architectures and publishes x64 prereleases. [Build workflow](.github/workflows/ci.yml)
+The CI workflow builds and packages both architectures on Windows and Linux.
+Successful builds of `master` publish official releases. [Build workflow](.github/workflows/ci.yml)
 
 Originally developed by Kenzzer, KitRifty, Arthurdead, and Pelipoika.
 [Original AlliedModders release thread](https://forums.alliedmods.net/showthread.php?p=2763133)
