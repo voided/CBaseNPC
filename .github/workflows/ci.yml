@@ -67,7 +67,6 @@ jobs:
           - runner: ubuntu-latest
             os_name: linux
             container: ghcr.io/alliedmodders/build-containers/debian11-clang22:latest
-            python: python3
             suffix: so
             arch: x86
             host: i686-pc-linux-gnu
@@ -75,20 +74,17 @@ jobs:
           - runner: ubuntu-latest
             os_name: linux
             container: ghcr.io/alliedmodders/build-containers/debian11-clang22:latest
-            python: python3
             suffix: so
             arch: x86_64
             host: x86_64-pc-linux-gnu
             bits: 64
           - runner: windows-latest
             os_name: windows
-            python: python
             suffix: dll
             arch: x86
             msvc: x86
           - runner: windows-latest
             os_name: windows
-            python: python
             suffix: dll
             arch: x86_64
             msvc: x64
@@ -163,17 +159,18 @@ jobs:
       - name: Build extension
         shell: bash
         env:
-          PYTHON: ${{ matrix.target.python }}
           EXTENSION_SUFFIX: ${{ matrix.target.suffix }}
           ARCH: ${{ matrix.target.arch }}
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             git config --global --add safe.directory "$PWD"
             export CC=clang-22 CXX=clang++-22
+            # Debian 11 still maps python to Python 2.
+            ln -sf "$(command -v python3)" /usr/local/bin/python
           fi
           mkdir build
           cd build
-          "$PYTHON" ../configure.py \
+          python ../configure.py \
             --extension-only --enable-optimize --enable-auto-versioning \
             --targets="$ARCH" --sdks=tf2 --libffi-root ../libffi \
             --sm-path ../sourcemod --mms-path ../mmsource --hl2sdk-root ..
@@ -184,7 +181,7 @@ jobs:
           fi
           test -s "$extension_dir/cbasenpc.ext.2.tf2.$EXTENSION_SUFFIX"
           if [ "$RUNNER_OS" = Linux ]; then
-            "$PYTHON" ../tools/verify_linux_symbols.py package
+            python ../tools/verify_linux_symbols.py package
           fi
 
       - name: Add example plugins to package
