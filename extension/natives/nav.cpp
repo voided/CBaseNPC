@@ -49,7 +49,7 @@ void setup(std::vector<sp_nativeinfo_t>& natives) {
 }
 
 cell_t GetAddress(IPluginContext* context, const cell_t* params) {
-	return WritePawnAddress(context, params[1], TheNavMesh);
+	return WritePawnAddress(context, params, TheNavMesh);
 }
 
 cell_t IsLoaded(IPluginContext* context, const cell_t* params) {

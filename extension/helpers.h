@@ -148,10 +148,20 @@ inline void VectorToPawnVector(cell_t* angAddr, const QAngle* angle)
 	angAddr[2] = sp_ftoc(angle->z);
 }
 
-// Native int64 arguments and results use a VM address to two cells. A result
-// destination is the first native argument, before any declared arguments.
-void* ReadPawnAddress(IPluginContext* context, cell_t local);
-cell_t WritePawnAddress(IPluginContext* context, cell_t local, const void* ptr);
+// SourceMod 1.12 uses a one-cell Address. In 1.13, int64 arguments and
+// results use a VM address to two cells, with a hidden first result argument.
+#if SMINTERFACE_GAMEHELPERS_VERSION >= 13
+constexpr int kAddressResultFirstArgument = 2;
+#else
+#if defined(KE_ARCH_X64)
+#error CBaseNPC requires SourceMod 1.13 or later for 64-bit builds.
+#endif
+constexpr int kAddressResultFirstArgument = 1;
+#endif
+void* ReadPawnAddress(IPluginContext* context, cell_t argument);
+cell_t WritePawnAddress(IPluginContext* context, const cell_t* params, const void* ptr);
+void PushPawnAddress(IPluginFunction* function, const void* ptr);
+IPlugin* FindCallingPlugin(IPluginContext* context);
 
 #if SOURCEPAWN_API_VERSION >= 0x0211
 void MatrixToPawnMatrix(IPluginContext* context, cell_t* matAddr, const matrix3x4_t& mat);

@@ -7,6 +7,13 @@
 #include <mathlib/vmatrix.h>
 #include "baseentityoutput.h"
 
+#if SMINTERFACE_GAMEHELPERS_VERSION < 13
+#include <am-hashmap.h>
+#include <sm_namehashset.h>
+#include <icvar.h>
+#include <convar.h>
+#endif
+
 IDataMapContainer::IDataMapContainer()
 {
 	m_pDataMap = nullptr;
@@ -24,7 +31,7 @@ datamap_t* IDataMapContainer::CreateDataDescMap(datamap_t* pBaseMap)
 	{
 		const char* classname = GetDataDescMapClass();
 
-		m_pDataMap = new datamap_t;
+		m_pDataMap = new datamap_t{};
 		m_pDataMap->baseMap = pBaseMap;
 		m_pDataMap->dataClassName = classname ? strdup(classname) : nullptr;
 		m_pDataMap->packed_offsets_computed = false;
@@ -52,7 +59,7 @@ void IDataMapContainer::DestroyDataDescMap()
 	m_DataMapCache.Purge();
 
 	if (m_pDataMap->dataClassName)
-		delete m_pDataMap->dataClassName;
+		free(const_cast<char*>(m_pDataMap->dataClassName));
 	
 	delete[] m_pDataMap->dataDesc;
 	delete m_pDataMap;
@@ -822,6 +829,7 @@ void IEntityDataMapContainer::DestroyDataDesc()
 	m_pEntityInputFuncDelegates.PurgeAndDeleteElements();
 }
 
+#if SMINTERFACE_GAMEHELPERS_VERSION >= 13
 void IEntityDataMapContainer::DestroyDataDescMap()
 {
 	if (m_pDataMap)
@@ -829,6 +837,103 @@ void IEntityDataMapContainer::DestroyDataDescMap()
 
 	IDataMapContainer::DestroyDataDescMap();
 }
+
+#else
+// Compatibility with SourceMod 1.12: retain the cache-removal path from CBaseNPC 1.x.
+// https://github.com/alliedmodders/sourcemod/blob/38eecd5ece26b2469560db1822511a7e2685286e/core/HalfLife2.h#L263
+struct LegacyDataMapCacheLayout
+{
+	struct DataMapCacheInfo12
+	{
+		static inline bool matches(const char *name, const DataMapCacheInfo12 &info)
+		{
+			return strcmp(name, info.name.c_str()) == 0;
+		}
+		static inline uint32_t hash(const detail::CharsAndLength &key)
+		{
+			return key.hash();
+		}
+
+		DataMapCacheInfo12()
+			: name(), info{nullptr, 0}
+		{
+		}
+
+		std::string name;
+		sm_datatable_info_t info;
+	};
+	typedef NameHashSet<DataMapCacheInfo12> DataMapCache12;
+
+	struct DataMapCachePolicy11
+	{
+		static inline bool matches(const char *name, const sm_datatable_info_t &info)
+		{
+			return strcmp(name, info.prop->fieldName) == 0;
+		}
+		static inline uint32_t hash(const detail::CharsAndLength &key)
+		{
+			return key.hash();
+		}
+	};
+	typedef NameHashSet<sm_datatable_info_t, DataMapCachePolicy11> DataMapCache11;
+
+	typedef ke::HashMap<datamap_t *, void *, ke::PointerPolicy<datamap_t> > DataTableMap;
+	typedef ke::HashMap<datamap_t *, DataMapCache11 *, ke::PointerPolicy<datamap_t> > DataTableMap11;
+	typedef ke::HashMap<datamap_t *, DataMapCache12 *, ke::PointerPolicy<datamap_t> > DataTableMap12;
+
+	void** vptr;
+	NameHashSet<void *> m_Classes;
+	DataTableMap m_Maps;
+};
+
+void IEntityDataMapContainer::DestroyDataDescMap()
+{
+	if (!m_pDataMap)
+	{
+		return;
+	}
+
+	// HACK: Force gamehelpers (CHalfLife2 *) to delete the cache of our datamap if it exists.
+	LegacyDataMapCacheLayout* pHL2 = reinterpret_cast<LegacyDataMapCacheLayout*>(gamehelpers);
+
+	const char* value = g_pCVar->FindVar("sourcemod_version")->GetString();
+	if (strncmp("1.12.0.", value, 7) == 0)
+	{
+		int rev = std::atoi(&value[7]);
+		if (rev >= 6998)
+		{
+			auto maps12 = (LegacyDataMapCacheLayout::DataTableMap12*)(&(pHL2->m_Maps));
+			auto result = maps12->find( m_pDataMap );
+			if (result.found())
+			{
+				auto cache = result->value;
+				if (cache)
+				{
+					delete cache;
+				}
+
+				maps12->remove( result );
+			}
+			IDataMapContainer::DestroyDataDescMap();
+			return;
+		}
+	}
+
+	auto maps11 = (LegacyDataMapCacheLayout::DataTableMap11*)(&(pHL2->m_Maps));
+	auto result = maps11->find( m_pDataMap );
+	if (result.found())
+	{
+		auto cache = result->value;
+		if (cache)
+		{
+			delete cache;
+		}
+		maps11->remove( result );
+	}
+	IDataMapContainer::DestroyDataDescMap();
+}
+
+#endif
 
 void IEntityDataMapContainer::DefineField(const char* name, fieldtype_t fieldType, unsigned short count)
 {

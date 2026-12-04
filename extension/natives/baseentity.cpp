@@ -20,21 +20,21 @@ cell_t iUpdateOnRemove(IPluginContext* context, const cell_t* params) {
 }
 
 cell_t NetworkProp(IPluginContext* context, const cell_t* params) {
-	auto entity = Get(context, params[2]);
+	auto entity = Get(context, params[kAddressResultFirstArgument]);
 	if (!entity) {
 		return 0;
 	}
 
-	return WritePawnAddress(context, params[1], entity->NetworkProp());
+	return WritePawnAddress(context, params, entity->NetworkProp());
 }
 
 cell_t CollisionProp(IPluginContext* context, const cell_t* params) {
-	auto entity = Get(context, params[2]);
+	auto entity = Get(context, params[kAddressResultFirstArgument]);
 	if (!entity) {
 		return 0;
 	}
 
-	return WritePawnAddress(context, params[1], entity->CollisionProp());
+	return WritePawnAddress(context, params, entity->CollisionProp());
 }
 
 cell_t DispatchUpdateTransmitState(IPluginContext* context, const cell_t* params) {

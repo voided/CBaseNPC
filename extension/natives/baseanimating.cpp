@@ -128,12 +128,12 @@ cell_t SequenceDuration(IPluginContext* context, const cell_t* params) {
 }
 
 cell_t GetModelPtr(IPluginContext* context, const cell_t* params) {
-	auto entity = Get(context, params[2]);
+	auto entity = Get(context, params[kAddressResultFirstArgument]);
 	if (!entity) {
 		return 0;
 	}
 
-	return WritePawnAddress(context, params[1], entity->GetModelPtr());
+	return WritePawnAddress(context, params, entity->GetModelPtr());
 }
 
 cell_t LookupPoseParameter(IPluginContext* context, const cell_t* params) {
