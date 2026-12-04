@@ -19,7 +19,8 @@ game events.
 ## Installation
 
 CBaseNPC 2.0 supports **32-bit and 64-bit TF2 dedicated servers on Linux and
-Windows** with SourceMod 1.13 and Metamod:Source 1.12. Each OS package includes
+Windows** with Metamod:Source 1.12. Choose an archive for your SourceMod version
+and operating system: SM 1.12 packages contain x86 only; SM 1.13 packages contain
 both architectures. CBaseNPC uses SourceMod's bundled BinTools, SDKTools, and
 SDKHooks extensions.
 [SourceMod](https://www.sourcemod.net/), [Metamod:Source](https://www.metamodsource.net/)
@@ -36,8 +37,8 @@ SDKHooks extensions.
 ## Writing a plugin
 
 Add `#include <cbasenpc>` to your SourcePawn plugin and compile it with the
-SourceMod 1.13 compiler. The main include defines `CBaseNPC` and pulls in the
-entity, navigation, and NextBot APIs.
+compiler matching your SourceMod version. The main include defines `CBaseNPC`
+and pulls in the entity, navigation, and NextBot APIs.
 [`cbasenpc.inc`](scripting/include/cbasenpc.inc)
 
 If upgrading from CBaseNPC 1.x, recompile your plugins. On x64, use the provided
@@ -68,3 +69,9 @@ the Windows and Linux packages. [Build workflow](.github/workflows/ci.yml)
 
 Originally developed by Kenzzer, KitRifty, Arthurdead, and Pelipoika.
 [Original AlliedModders release thread](https://forums.alliedmods.net/showthread.php?p=2763133)
+
+## Local smoke test
+
+Compile `scripting/tests/cbasenpc_smoke.sp` using the matching SourceMod compiler
+and load it on a test server. Run `cbasenpc_smoke` in the dedicated server console
+to check a basic factory, datamap property, Address results, and entity cleanup.

@@ -21,7 +21,7 @@ cell_t CAnimationOverlay_Ctor(IPluginContext* context, const cell_t* params) {
 }
 
 cell_t GetAddress(IPluginContext* context, const cell_t* params) {
-	return WritePawnAddress(context, params[1], PawnTokenToPtr(params[2]));
+	return WritePawnAddress(context, params, PawnTokenToPtr(params[kAddressResultFirstArgument]));
 }
 
 cell_t Getm_fFlags(IPluginContext* context, const cell_t* params) {

@@ -60,12 +60,20 @@ methodmap CAnimationOverlay
 
 	public any Get(int iOffset) 
 	{ 
+		#if SOURCEMOD_V_MINOR < 13
+		return LoadFromAddress(view_as<Address>(view_as<int>(this.Address) + iOffset), NumberType_Int32);
+		#else
 		return LoadFromAddress(this.Address + iOffset, NumberType_Int32);
+		#endif
 	}
 	
 	public void Set(int iOffset, any iValue) 
 	{ 
+		#if SOURCEMOD_V_MINOR < 13
+		StoreToAddress(view_as<Address>(view_as<int>(this.Address) + iOffset), iValue, NumberType_Int32);
+		#else
 		StoreToAddress(this.Address + iOffset, iValue, NumberType_Int32);
+		#endif
 	}
 	
 	#pragma deprecated Use CAnimationLayer.IsActive() instead

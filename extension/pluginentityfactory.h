@@ -43,7 +43,6 @@ public:
 	PluginFactoryEntityRecord_t( CBaseEntity* pEnt ) : m_hEntity(pEnt) { }
 	~PluginFactoryEntityRecord_t();
 
-	datamap_t* Hook_GetDataDescMap();
 	INextBot* Hook_MyNextBotPointer();
 	IIntention* Hook_GetIntentionInterface();
 
@@ -80,6 +79,8 @@ public:
 
 	PluginFactoryEntityRecord_t* FindRecord( CBaseEntity* pEntity, bool create=false );
 	void RemoveRecord( CBaseEntity* pEntity );
+	bool HasRecordsOfFactory(const CPluginEntityFactory* factory) const;
+	void FinishPendingUninstalls();
 	void GetEntitiesOfFactory( CPluginEntityFactory* pFactory, CUtlVector<EHANDLE>& entities );
 	CPluginEntityFactory* ToPluginEntityFactory( IEntityFactory* pFactory );
 
@@ -89,6 +90,7 @@ public:
 
 	void NotifyEntityDestruction( CBaseEntity* pEntity );
 
+	datamap_t* Hook_GetDataDescMap();
 	void Hook_UpdateOnRemove();
 #ifdef __linux__
 	void Hook_EntityDestructor( void );
@@ -146,6 +148,7 @@ public:
 
 	bool Install();
 	void Uninstall();
+	bool IsUninstallPending() const { return m_bCleanupPending || m_bUninstalling; }
 
 	// IEntityFactory
 	virtual IServerNetworkable* Create(const char*) override final;
@@ -153,7 +156,11 @@ public:
 	virtual void Destroy(IServerNetworkable*) override final;
 
 private:
-	IServerNetworkable* RecursiveCreate(const char*, CPluginEntityFactory *);
+	bool m_bCleanupPending = false;
+	bool m_bUninstalling = false;
+	bool m_bDeletePending = false;
+	bool FinishUninstall();
+	IServerNetworkable* RecursiveCreate(const char*, CPluginEntityFactory *, datamap_t*&);
 
 public:
 

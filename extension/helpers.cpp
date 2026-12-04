@@ -7,6 +7,7 @@ extern IServerTools *servertools;
 
 int nothing;
 
+#if SMINTERFACE_GAMEHELPERS_VERSION >= 13
 static cell_t* GetPawnAddressCells(IPluginContext* context, cell_t local)
 {
 	if (context->GetRuntime()->FindPubvarByName("__Int64_Address__", nullptr) != SP_ERROR_NONE)
@@ -40,14 +41,43 @@ void* ReadPawnAddress(IPluginContext* context, cell_t local)
 	return reinterpret_cast<void*>(static_cast<uintptr_t>(address));
 }
 
-cell_t WritePawnAddress(IPluginContext* context, cell_t local, const void* ptr)
+cell_t WritePawnAddress(IPluginContext* context, const cell_t* params, const void* ptr)
 {
-	if (cell_t* cells = GetPawnAddressCells(context, local))
+	if (cell_t* cells = GetPawnAddressCells(context, params[1]))
 	{
 		const uint64_t address = reinterpret_cast<uintptr_t>(ptr);
 		std::memcpy(cells, &address, sizeof(address));
 	}
 	return 0;
+}
+#else
+void* ReadPawnAddress(IPluginContext*, cell_t argument)
+{
+	return reinterpret_cast<void*>(static_cast<uintptr_t>(argument));
+}
+
+cell_t WritePawnAddress(IPluginContext*, const cell_t*, const void* ptr)
+{
+	return static_cast<cell_t>(reinterpret_cast<uintptr_t>(ptr));
+}
+#endif
+
+void PushPawnAddress(IPluginFunction* function, const void* ptr)
+{
+#if SMINTERFACE_GAMEHELPERS_VERSION >= 13
+	function->PushInt64(reinterpret_cast<uintptr_t>(ptr));
+#else
+	function->PushCell(static_cast<cell_t>(reinterpret_cast<uintptr_t>(ptr)));
+#endif
+}
+
+IPlugin* FindCallingPlugin(IPluginContext* context)
+{
+#if SMINTERFACE_GAMEHELPERS_VERSION >= 13
+	return plsys->FindPluginByContext(context);
+#else
+	return plsys->FindPluginByContext(context->GetContext());
+#endif
 }
 
 bool GetEngineAddress(IGameConfig* config, const char* name, void** address)

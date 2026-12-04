@@ -19,6 +19,11 @@ inline CPluginEntityFactory* Get(IPluginContext* context, const cell_t param, bo
 		return nullptr;
 	}
 
+	if (!shouldBeInstalled && factory->IsUninstallPending()) {
+		context->ThrowNativeError("Factory is awaiting entity cleanup");
+		return nullptr;
+	}
+
 	if (factory->m_bInstalled != shouldBeInstalled) {
 		if (shouldBeInstalled) {
 			context->ThrowNativeError("Factory must be installed!");
@@ -38,7 +43,7 @@ cell_t CPluginEntityFactory_Ctor(IPluginContext * context, const cell_t * params
 		return context->ThrowNativeError("Entity factory must have a classname");
 	}
 
-	IPlugin* plugin = plsys->FindPluginByContext(context);
+	IPlugin* plugin = FindCallingPlugin(context);
 	IPluginFunction *postConstructor = context->GetFunctionById(params[2]);
 	IPluginFunction *onRemove = context->GetFunctionById(params[3]);
 

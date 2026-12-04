@@ -36,6 +36,11 @@ HandleType_t g_PluginEntityFactoryHandle;
 
 CPluginEntityFactories* g_pPluginEntityFactories = new CPluginEntityFactories();
 
+static void FinishPendingFactoryUninstalls(bool simulating)
+{
+	g_pPluginEntityFactories->FinishPendingUninstalls();
+}
+
 class EntityMemAllocHook_t
 {
 private:
@@ -213,6 +218,7 @@ bool CPluginEntityFactories::Init( IGameConfig* config, char* error, size_t maxl
 	plsys->AddPluginsListener( this );
 
 	g_EntityMemAllocHook.Init();
+	g_pSM->AddGameFrameHook(FinishPendingFactoryUninstalls);
 
 	return true;
 }
@@ -335,10 +341,43 @@ void CPluginEntityFactories::SDK_OnAllLoaded()
 
 void CPluginEntityFactories::OnCoreMapEnd()
 {
+	FinishPendingUninstalls();
+}
+
+bool CPluginEntityFactories::HasRecordsOfFactory(const CPluginEntityFactory* factory) const
+{
+	for (const auto& entry : m_Records)
+	{
+		if (entry.second->pFactory == factory)
+			return true;
+	}
+	return false;
+}
+
+void CPluginEntityFactories::FinishPendingUninstalls()
+{
+	// Factory objects and their datamaps must remain alive until engine
+	// deletion has completed. Children detach from their bases first.
+	for (int i = m_Factories.Count() - 1; i >= 0; --i)
+	{
+		auto* factory = m_Factories[i];
+		if (factory->m_bInstalled || factory->m_bUninstalling)
+			continue;
+
+		if ((factory->m_bCleanupPending || factory->m_bDeletePending) && factory->FinishUninstall())
+		{
+			if (factory->m_bDeletePending)
+			{
+				factory->DestroyDataDesc();
+				delete factory;
+			}
+		}
+	}
 }
 
 void CPluginEntityFactories::SDK_OnUnload()
 {
+	g_pSM->RemoveGameFrameHook(FinishPendingFactoryUninstalls);
 	g_EntityMemAllocHook.Shutdown();
 
 	for (int i = 0; i < m_Factories.Count(); i++)
@@ -347,6 +386,7 @@ void CPluginEntityFactories::SDK_OnUnload()
 	}
 
 	handlesys->RemoveType( m_FactoryType, myself->GetIdentity() );
+	FinishPendingUninstalls();
 
 	forwards->ReleaseForward( m_fwdInstalledFactory );
 	forwards->ReleaseForward( m_fwdUninstalledFactory );
@@ -444,7 +484,18 @@ void CPluginEntityFactories::OnPluginUnloaded( IPlugin* plugin )
 void CPluginEntityFactories::OnHandleDestroy( HandleType_t type, void * object )
 {
 	CPluginEntityFactory* factory = (CPluginEntityFactory*)object;
+	factory->m_bDeletePending = true;
 	factory->Uninstall();
+	if (factory->IsUninstallPending())
+	{
+		// The handle no longer exists, but the engine can still own an entity.
+		// Its destructor must be able to resolve the factory and field storage.
+		factory->m_Handle = BAD_HANDLE;
+		factory->m_pPostConstructor = nullptr;
+		factory->m_pOnRemove = nullptr;
+		factory->m_attachNextbot = nullptr;
+		return;
+	}
 	factory->DestroyDataDesc();
 	delete factory;
 }
@@ -505,7 +556,7 @@ void PluginFactoryEntityRecord_t::Hook(CBaseEntity* pEntity, bool bHookDestructo
 	}
 	m_bHooked = true;
 
-	m_pHookIds.push_back( SH_ADD_MANUALHOOK(FactoryEntity_GetDataDescMap, pEntity, SH_MEMBER(this, &PluginFactoryEntityRecord_t::Hook_GetDataDescMap), false) );
+	m_pHookIds.push_back( SH_ADD_MANUALHOOK(FactoryEntity_GetDataDescMap, pEntity, SH_MEMBER(g_pPluginEntityFactories, &CPluginEntityFactories::Hook_GetDataDescMap), false) );
 	m_pHookIds.push_back( SH_ADD_MANUALHOOK(FactoryEntity_UpdateOnRemove, pEntity, SH_MEMBER(g_pPluginEntityFactories, &CPluginEntityFactories::Hook_UpdateOnRemove), false) );
 
 	if (bHookDestructor)
@@ -565,7 +616,7 @@ PluginFactoryEntityRecord_t::~PluginFactoryEntityRecord_t()
 	}
 }
 
-datamap_t* PluginFactoryEntityRecord_t::Hook_GetDataDescMap()
+datamap_t* CPluginEntityFactories::Hook_GetDataDescMap()
 {
 	CBaseEntity *pEntity = META_IFACEPTR(CBaseEntity);
 	if (!pEntity)
@@ -573,9 +624,12 @@ datamap_t* PluginFactoryEntityRecord_t::Hook_GetDataDescMap()
 		RETURN_META_VALUE(MRES_IGNORED, nullptr);
 	}
 
-	if (m_pDataMap)
+	// The delegate belongs to the factory manager, not an individual entity record.
+	// Resolve the live entity's record instead of retaining a record pointer in SourceHook.
+	PluginFactoryEntityRecord_t* record = FindRecord(pEntity);
+	if (record && record->m_pDataMap)
 	{
-		RETURN_META_VALUE(MRES_SUPERCEDE, m_pDataMap);
+		RETURN_META_VALUE(MRES_SUPERCEDE, record->m_pDataMap);
 	}
 	
 	RETURN_META_VALUE(MRES_IGNORED, nullptr);
@@ -714,6 +768,9 @@ void CPluginEntityFactory::GetEntities(CUtlVector<EHANDLE>& entities)
 
 bool CPluginEntityFactory::Install()
 {
+	if (IsUninstallPending() || m_bDeletePending)
+		return false;
+
 	if (m_bInstalled)
 	{
 		return true;
@@ -750,9 +807,10 @@ bool CPluginEntityFactory::Install()
 
 void CPluginEntityFactory::Uninstall()
 {
-	if (!m_bInstalled)
+	if (!m_bInstalled || m_bUninstalling)
 		return;
 
+	m_bUninstalling = true;
 	const char* classname = m_iClassname.c_str();
 
 	if (!IsAbstract())
@@ -775,13 +833,31 @@ void CPluginEntityFactory::Uninstall()
 
 	RemoveAllEntities();
 
-	SetBaseFactory(nullptr);
-
 	m_bInstalled = false;
+	m_bCleanupPending = true;
+	FinishUninstall();
 
 	g_pPluginEntityFactories->OnFactoryUninstall( this );
 
 	g_pSM->LogMessage(myself, "Uninstalled %s entity factory", classname);
+	m_bUninstalling = false;
+}
+
+bool CPluginEntityFactory::FinishUninstall()
+{
+	if (!m_bCleanupPending)
+		return true;
+
+	// RemoveEntityImmediate can leave an already queued entity alive.
+	// Keep the factory hierarchy and datamaps intact until all records have
+	// been removed by their destruction hooks.
+	if (m_DerivedFactories.Count() != 0 || g_pPluginEntityFactories->HasRecordsOfFactory(this))
+		return false;
+
+	DestroyDataDescMap();
+	SetBaseFactory(nullptr);
+	m_bCleanupPending = false;
+	return true;
 }
 
 void CPluginEntityFactory::RemoveAllEntities()
@@ -882,10 +958,11 @@ size_t CPluginEntityFactory::GetBaseEntitySize() const
 
 IServerNetworkable* CPluginEntityFactory::Create(const char* classname)
 {
-	return RecursiveCreate(classname, this);
+	datamap_t* pInheritedDataMap = nullptr;
+	return RecursiveCreate(classname, this, pInheritedDataMap);
 }
 
-IServerNetworkable* CPluginEntityFactory::RecursiveCreate(const char* classname, CPluginEntityFactory *pCreatingFactory)
+IServerNetworkable* CPluginEntityFactory::RecursiveCreate(const char* classname, CPluginEntityFactory *pCreatingFactory, datamap_t*& pInheritedDataMap)
 {
 	IServerNetworkable * pNet = nullptr;
 
@@ -903,7 +980,7 @@ IServerNetworkable* CPluginEntityFactory::RecursiveCreate(const char* classname,
 		if (pAsPluginFactory)
 		{
 			// Defer instantiation to the base CPluginEntityFactory.
-			pNet = pAsPluginFactory->RecursiveCreate(classname, pCreatingFactory);
+			pNet = pAsPluginFactory->RecursiveCreate(classname, pCreatingFactory, pInheritedDataMap);
 		}
 		else
 		{
@@ -951,9 +1028,24 @@ IServerNetworkable* CPluginEntityFactory::RecursiveCreate(const char* classname,
 	{
 		CBaseEntity* pEnt = pNet->GetBaseEntity();
 
-		if (HasDataDesc())
+		if (bIsInstantiating)
 		{
-			CreateDataDescMap( gamehelpers->GetDataMap(pEnt) );
+			// Resolve the native datamap before installing the entity's datamap hook.
+			// If the lowest custom map already exists, higher maps can use it
+			// directly and no native lookup is necessary.
+			CPluginEntityFactory* firstDataFactory = nullptr;
+			for (CPluginEntityFactory* factory = pCreatingFactory; factory; factory = ToPluginEntityFactory(factory->GetBaseFactory()))
+			{
+				if (factory->HasDataDesc())
+					firstDataFactory = factory;
+			}
+			if (firstDataFactory && !firstDataFactory->GetDataDescMap())
+				pInheritedDataMap = gamehelpers->GetDataMap(pEnt);
+		}
+
+		if (HasDataDesc() && !GetDataDescMap())
+		{
+			CreateDataDescMap(pInheritedDataMap);
 		}
 
 		PluginFactoryEntityRecord_t * pEntityRecord = g_pPluginEntityFactories->FindRecord(pEnt, bIsInstantiating);
@@ -985,7 +1077,7 @@ IServerNetworkable* CPluginEntityFactory::RecursiveCreate(const char* classname,
 				{
 					if (nextBotFactory->IsRunnable())
 					{
-						nextBotFactory->PushInt64(reinterpret_cast<uintptr_t>(pEnt));
+						PushPawnAddress(nextBotFactory, pEnt);
 						cell_t address = 0;
 						nextBotFactory->Execute(&address);
 						createdBot = (INextBot*)PawnTokenToPtr(address);
@@ -1008,6 +1100,9 @@ IServerNetworkable* CPluginEntityFactory::RecursiveCreate(const char* classname,
 
 		if (pDataMap)
 		{
+			// Carry the effective base map through the recursive factory chain without
+			// dispatching a virtual call through the just-installed SourceHook.
+			pInheritedDataMap = pDataMap;
 			pEntityRecord->m_pDataMap = pDataMap;
 			CreateUserEntityData(pEnt);
 		}

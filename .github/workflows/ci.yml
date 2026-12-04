@@ -11,15 +11,24 @@ permissions:
   contents: read
 
 env:
-  SOURCEMOD_BRANCH: master
   LIBFFI_VERSION: 3.5.2
   LIBFFI_SHA256: f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc
   VCPKG_REF: 2025.12.12
 
 jobs:
   build-plugins:
-    name: SourcePawn
+    name: SourcePawn SM ${{ matrix.sm.label }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sm:
+          - label: "1.12"
+            branch: 1.12-dev
+          - label: "1.13"
+            branch: master
+    env:
+      SOURCEMOD_BRANCH: ${{ matrix.sm.branch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -51,18 +60,23 @@ jobs:
       - name: Upload example plugins
         uses: actions/upload-artifact@v7
         with:
-          name: plugins
+          name: plugins-sm${{ matrix.sm.label }}
           path: build/package/addons/sourcemod/plugins/disabled/*.smx
           if-no-files-found: error
 
   build-extension:
-    name: ${{ matrix.target.os_name }}-${{ matrix.target.arch }}
+    name: sm${{ matrix.sm.label }}-${{ matrix.target.os_name }}-${{ matrix.target.arch }}
     needs: build-plugins
     runs-on: ${{ matrix.target.runner }}
     container: ${{ matrix.target.container }}
     strategy:
       fail-fast: false
       matrix:
+        sm:
+          - label: "1.12"
+            branch: 1.12-dev
+          - label: "1.13"
+            branch: master
         target:
           - runner: ubuntu-latest
             os_name: linux
@@ -88,6 +102,29 @@ jobs:
             suffix: dll
             arch: x86_64
             msvc: x64
+        exclude:
+          - sm:
+              label: "1.12"
+              branch: 1.12-dev
+            target:
+              runner: ubuntu-latest
+              os_name: linux
+              container: ghcr.io/alliedmodders/build-containers/debian11-clang22:latest
+              suffix: so
+              arch: x86_64
+              host: x86_64-pc-linux-gnu
+              bits: 64
+          - sm:
+              label: "1.12"
+              branch: 1.12-dev
+            target:
+              runner: windows-latest
+              os_name: windows
+              suffix: dll
+              arch: x86_64
+              msvc: x64
+    env:
+      SOURCEMOD_BRANCH: ${{ matrix.sm.branch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -187,18 +224,18 @@ jobs:
       - name: Add example plugins to package
         uses: actions/download-artifact@v8
         with:
-          name: plugins
+          name: plugins-sm${{ matrix.sm.label }}
           path: build/package/addons/sourcemod/plugins/disabled
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v7
         with:
-          name: pkg-${{ matrix.target.os_name }}-${{ matrix.target.arch }}
+          name: pkg-sm${{ matrix.sm.label }}-${{ matrix.target.os_name }}-${{ matrix.target.arch }}
           path: build/package/
           if-no-files-found: error
 
       - name: Upload release version
-        if: matrix.target.os_name == 'linux' && matrix.target.arch == 'x86_64'
+        if: matrix.sm.label == '1.13' && matrix.target.os_name == 'linux' && matrix.target.arch == 'x86_64'
         uses: actions/upload-artifact@v7
         with:
           name: release-version
@@ -222,20 +259,28 @@ jobs:
         run: |
           version=$(cat artifacts/release-version/git_action_release)
           mkdir assets
-          for os in linux windows; do
-            package="artifacts/pkg-$os-x86"
-            extensions="$package/addons/sourcemod/extensions"
-            mkdir -p "$extensions/x64"
-            cp -a "artifacts/pkg-$os-x86_64/addons/sourcemod/extensions/x64/." "$extensions/x64/"
-            case "$os" in
-              linux) suffix=so ;;
-              windows) suffix=dll ;;
-            esac
-            test -s "$extensions/cbasenpc.ext.2.tf2.$suffix"
-            test -s "$extensions/x64/cbasenpc.ext.2.tf2.$suffix"
+          for sm in 1.12 1.13; do
+            for os in linux windows; do
+              package="artifacts/pkg-sm$sm-$os-x86"
+              extensions="$package/addons/sourcemod/extensions"
+              case "$os" in
+                linux) suffix=so ;;
+                windows) suffix=dll ;;
+              esac
+              test -s "$extensions/cbasenpc.ext.2.tf2.$suffix"
+              if [ "$sm" = 1.13 ]; then
+                mkdir -p "$extensions/x64"
+                cp -a "artifacts/pkg-sm$sm-$os-x86_64/addons/sourcemod/extensions/x64/." "$extensions/x64/"
+                test -s "$extensions/x64/cbasenpc.ext.2.tf2.$suffix"
+              fi
+              asset="cbasenpc${version}-sm${sm}_${os}"
+              if [ "$os" = linux ]; then
+                tar -czf "assets/$asset.tar.gz" -C "$package" addons
+              else
+                (cd "$package" && python3 -m zipfile -c "../../assets/$asset.zip" addons)
+              fi
+            done
           done
-          tar -czf "assets/cbasenpc${version}_linux.tar.gz" -C artifacts/pkg-linux-x86 addons
-          (cd artifacts/pkg-windows-x86 && python3 -m zipfile -c "../../assets/cbasenpc${version}_windows.zip" addons)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Upload release packages
@@ -269,4 +314,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "CBaseNPC $VERSION" \
             --latest \
-            --notes "Supports 32-bit and 64-bit TF2 dedicated servers with SourceMod 1.13 and Metamod:Source 1.12. Recompile plugins with the SourceMod 1.13 compiler and review the README's 2.x migration notes. Automated release built from $GITHUB_SHA."
+            --notes "Supports 32-bit TF2 with SourceMod 1.12, and 32-bit and 64-bit TF2 with SourceMod 1.13, on Linux and Windows with Metamod:Source 1.12. Select the matching SourceMod archive and recompile plugins with the matching compiler and review the README's 2.x migration notes. Automated release built from $GITHUB_SHA."

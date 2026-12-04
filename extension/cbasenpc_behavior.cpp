@@ -328,7 +328,7 @@ ENDEVENTCALLBACK()
 
 BEGINEVENTCALLBACK(OnContact, CBaseEntity* other, CGameTrace* traceResult)
 	EVENTPUSHENTITY(other)
-	pCallback->PushInt64(reinterpret_cast<uintptr_t>(traceResult));
+	PushPawnAddress(pCallback, traceResult);
 ENDEVENTCALLBACK()
 
 BEGINEVENTCALLBACK(OnMoveToSuccess, const Path *path)
@@ -435,7 +435,7 @@ ENDEVENTCALLBACK_NOEXECUTE()
 BEGINEVENTCALLBACK(OnSpokeConcept, CBaseCombatCharacter* who, AIConcept_t concept, AI_Response *response)
 	EVENTPUSHENTITY(who)
 	pCallback->PushString(concept ? concept : "");
-	pCallback->PushInt64(reinterpret_cast<uintptr_t>(response));
+	PushPawnAddress(pCallback, response);
 ENDEVENTCALLBACK()
 
 BEGINEVENTCALLBACK(OnWeaponFired, CBaseCombatCharacter* whoFired, CBaseEntity* weapon )
