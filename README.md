@@ -69,3 +69,10 @@ the Windows and Linux packages. [Build workflow](.github/workflows/ci.yml)
 
 Originally developed by Kenzzer, KitRifty, Arthurdead, and Pelipoika.
 [Original AlliedModders release thread](https://forums.alliedmods.net/showthread.php?p=2763133)
+
+## License
+
+CBaseNPC's own code is licensed under the [GNU General Public License,
+version 3](LICENSE), consistent with its original extension license header.
+See the [SourceMod license](https://github.com/alliedmodders/sourcemod/blob/master/licenses/LICENSE.txt)
+for its linking exception. Third-party code retains its applicable license.
