@@ -121,7 +121,8 @@ methodmap ILocomotion < INextBotComponent
 	public native float GetDesiredSpeed();
 
 	/**
-	 * Sets the maximum speed of the bot.
+	 * Requests a maximum speed for the bot. The SDK base implementation is
+	 * a no-op, and standard ground locomotion derives its limit from posture.
 	 *
 	 * @param limit     Speed limit
 	 */
