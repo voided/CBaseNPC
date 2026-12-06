@@ -69,9 +69,3 @@ the Windows and Linux packages. [Build workflow](.github/workflows/ci.yml)
 
 Originally developed by Kenzzer, KitRifty, Arthurdead, and Pelipoika.
 [Original AlliedModders release thread](https://forums.alliedmods.net/showthread.php?p=2763133)
-
-## Local smoke test
-
-Compile `scripting/tests/cbasenpc_smoke.sp` using the matching SourceMod compiler
-and load it on a test server. Run `cbasenpc_smoke` in the dedicated server console
-to check a basic factory, datamap property, Address results, and entity cleanup.

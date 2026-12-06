@@ -90,6 +90,8 @@ public:
 
 	void NotifyEntityDestruction( CBaseEntity* pEntity );
 
+	void InstallSharedNPCDataMapHook(void** vtable);
+	bool HasSharedNPCDataMapHook(CBaseEntity* entity) const;
 	datamap_t* Hook_GetDataDescMap();
 	void Hook_UpdateOnRemove();
 #ifdef __linux__
@@ -127,6 +129,8 @@ private:
 	std::map<std::string, IEntityFactory*> m_gameFactories;
 	std::map<std::string, CPluginEntityFactory*> m_pluginFactories;
 	std::vector<int> m_hookIds;
+	void** m_SharedNPCDataMapVTable = nullptr;
+	int m_SharedNPCDataMapHookId = 0;
 };
 
 extern CPluginEntityFactories* g_pPluginEntityFactories;
