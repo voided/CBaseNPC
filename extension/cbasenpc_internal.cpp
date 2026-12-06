@@ -56,6 +56,14 @@ void CBaseNPCFactory::Create_Extra(CBaseEntity* ent)
 	if (CBaseNPC_Entity::vtable == nullptr)
 	{
 		CBaseNPC_Entity::vtable = vtable_dup(ent, NextBotCombatCharacter::vtable_entries);
+
+		// A copied SourceHook dispatcher is not registered for the cloned table.
+		// Preserve the original engine method for our own table-wide datamap hook.
+		void** nativeVTable = *reinterpret_cast<void***>(ent);
+		const int dataMapSlot = CBaseEntity::offset_GetDataDescMap;
+		if (void* originalDataMap = SH_GLOB_SHPTR->GetOrigVfnPtrEntry(nativeVTable + dataMapSlot))
+			CBaseNPC_Entity::vtable[dataMapSlot] = originalDataMap;
+
 		void* original = nullptr;
 		original = CBaseEntity::vSpawn.Replace(CBaseNPC_Entity::vtable, &CBaseNPC_Entity::BotSpawn);
 		CBaseNPC_Entity::mOriginalSpawn.Init(original);
@@ -66,6 +74,7 @@ void CBaseNPCFactory::Create_Extra(CBaseEntity* ent)
 		original = CBaseEntity::vUpdateOnRemove.Replace(CBaseNPC_Entity::vtable, &CBaseNPC_Entity::BotUpdateOnRemove);
 		CBaseNPC_Entity::mOriginalUpdateOnRemove.Init(original);
 	}
+	g_pPluginEntityFactories->InstallSharedNPCDataMapHook(CBaseNPC_Entity::vtable);
 	vtable_replace(ent, CBaseNPC_Entity::vtable);
 	new (((CBaseNPC_Entity*)ent)->GetNPC()) CBaseNPC_Entity::CBaseNPC((NextBotCombatCharacter*)ent);
 }
