@@ -39,7 +39,6 @@ void** CBaseNPC_Entity::vtable = nullptr;
 MCall<void> CBaseNPC_Entity::mOriginalSpawn;
 MCall<int, const CTakeDamageInfo&> CBaseNPC_Entity::mOriginalOnTakeDamage;
 MCall<int, const CTakeDamageInfo&> CBaseNPC_Entity::mOriginalOnTakeDamage_Alive;
-MCall<void> CBaseNPC_Entity::mOriginalUpdateOnRemove;
 
 CBaseNPCFactory::CBaseNPCFactory()
 : CustomFactory("base_npc", &NextBotCombatCharacter::NextBotCombatCharacter_Ctor)
@@ -57,12 +56,14 @@ void CBaseNPCFactory::Create_Extra(CBaseEntity* ent)
 	{
 		CBaseNPC_Entity::vtable = vtable_dup(ent, NextBotCombatCharacter::vtable_entries);
 
-		// A copied SourceHook dispatcher is not registered for the cloned table.
-		// Preserve the original engine method for our own table-wide datamap hook.
+		// SourceHook tracks the address of each hooked vtable slot. A dispatcher
+		// copied from the native table cannot serve as the clone's original.
 		void** nativeVTable = *reinterpret_cast<void***>(ent);
-		const int dataMapSlot = CBaseEntity::offset_GetDataDescMap;
-		if (void* originalDataMap = SH_GLOB_SHPTR->GetOrigVfnPtrEntry(nativeVTable + dataMapSlot))
-			CBaseNPC_Entity::vtable[dataMapSlot] = originalDataMap;
+		for (int slot : {CBaseEntity::offset_GetDataDescMap, CBaseEntity::offset_UpdateOnRemove})
+		{
+			if (void* original = SH_GLOB_SHPTR->GetOrigVfnPtrEntry(nativeVTable + slot))
+				CBaseNPC_Entity::vtable[slot] = original;
+		}
 
 		void* original = nullptr;
 		original = CBaseEntity::vSpawn.Replace(CBaseNPC_Entity::vtable, &CBaseNPC_Entity::BotSpawn);
@@ -71,8 +72,6 @@ void CBaseNPCFactory::Create_Extra(CBaseEntity* ent)
 		CBaseNPC_Entity::mOriginalOnTakeDamage.Init(original);
 		original = CBaseCombatCharacter::vOnTakeDamage_Alive.Replace(CBaseNPC_Entity::vtable, &CBaseNPC_Entity::OnTakeDamage_Alive);
 		CBaseNPC_Entity::mOriginalOnTakeDamage_Alive.Init(original);
-		original = CBaseEntity::vUpdateOnRemove.Replace(CBaseNPC_Entity::vtable, &CBaseNPC_Entity::BotUpdateOnRemove);
-		CBaseNPC_Entity::mOriginalUpdateOnRemove.Init(original);
 	}
 	g_pPluginEntityFactories->InstallSharedNPCDataMapHook(CBaseNPC_Entity::vtable);
 	vtable_replace(ent, CBaseNPC_Entity::vtable);
@@ -121,11 +120,6 @@ ILocomotion* CBaseNPC_Entity::CBaseNPC::Hook_GetLocomotionInterface(void) const
 IBody* CBaseNPC_Entity::CBaseNPC::Hook_GetBodyInterface(void) const
 {
 	RETURN_META_VALUE(MRES_SUPERCEDE, m_pBody);
-}
-
-void CBaseNPC_Entity::BotUpdateOnRemove()
-{
-	mOriginalUpdateOnRemove(this);
 }
 
 #ifdef __linux__
