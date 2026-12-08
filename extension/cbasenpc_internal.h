@@ -60,7 +60,6 @@ public:
 	};
 
 	CBaseNPC_Entity::CBaseNPC* GetNPC(void);
-	void BotUpdateOnRemove(void);
 	void BotThink(void);
 	void BotSpawn(void);
 #ifdef __linux__
@@ -80,7 +79,6 @@ public:
 
 	static void** vtable;
 	static MCall<void> mOriginalSpawn;
-	static MCall<void> mOriginalUpdateOnRemove;
 	static MCall<int, const CTakeDamageInfo&> mOriginalOnTakeDamage;
 	static MCall<int, const CTakeDamageInfo&> mOriginalOnTakeDamage_Alive;
 };
