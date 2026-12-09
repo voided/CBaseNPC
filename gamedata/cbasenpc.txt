@@ -251,7 +251,7 @@
 			"CTFGameRules::ApplyOnDamageModifyRules"
 			{
 				"library"		"server"
-				"windows"		"\x55\x8B\xEC\x81\xEC\x8C\x00\x00\x00\x56\x57\x8B\x7D\x08\x89\x4D\xC0"
+				"windows"		"\x55\x8B\xEC\x81\xEC\xA8\x00\x00\x00\x56\x57\x8B\x7D\x08\x89\x4D\xB8\xF3\x0F\x10\x47\x60\x0F\x2E\x05\x2A\x2A\x2A\x2A"
 				"linux"			"@_ZN12CTFGameRules24ApplyOnDamageModifyRulesER15CTakeDamageInfoP11CBaseEntityb"
 				"linux64"			"@_ZN12CTFGameRules24ApplyOnDamageModifyRulesER15CTakeDamageInfoP11CBaseEntityb"
 				"windows64"	"\x48\x8B\xC4\x44\x88\x48\x20\x4C\x89\x40\x18\x48\x89\x48\x08\x55\x53\x56\x57\x41\x54\x41\x55"
@@ -260,7 +260,7 @@
 			"CTFGameRules::ApplyOnDamageAliveModifyRules"
 			{
 				"library"		"server"
-				"windows"		"\x55\x8B\xEC\x81\xEC\xD4\x00\x00\x00\x53\x8B\x5D\x0C"
+				"windows"		"\x55\x8B\xEC\x81\xEC\xD0\x00\x00\x00\x53\x8B\x5D\x0C\x89\x4D\xF0\x56\x57\x85\xDB\x74\x2A\x8B\x03"
 				"linux"			"@_ZN12CTFGameRules29ApplyOnDamageAliveModifyRulesERK15CTakeDamageInfoP11CBaseEntityRNS_20DamageModifyExtras_tE"
 				"linux64"			"@_ZN12CTFGameRules29ApplyOnDamageAliveModifyRulesERK15CTakeDamageInfoP11CBaseEntityRNS_20DamageModifyExtras_tE"
 				"windows64"	"\x48\x8B\xC4\x4C\x89\x40\x18\x48\x89\x48\x08\x55\x56\x57\x41\x54\x41\x55\x41\x56\x41\x57"
@@ -297,10 +297,10 @@
 			"CNavMesh::GetGroundHeight"
 			{
 				"library"		"server"
-				"windows"		"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\xCC\x00\x00\x00\x56"
+				"windows"		"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x04\x89\x6C\x24\x04\x8B\xEC\x81\xEC\xEC\x00\x00\x00\x56\x6A\x00"
 				"linux"			"@_ZNK8CNavMesh15GetGroundHeightERK6VectorPfPS0_"
 				"linux64"			"@_ZNK8CNavMesh15GetGroundHeightERK6VectorPfPS0_"
-				"windows64"	"\x48\x8B\xC4\x48\x89\x58\x08\x48\x89\x70\x10\x48\x89\x78\x18\x4C\x89\x70\x20\x55\x48\x8D\xA8\x28\xFF\xFF\xFF\x48\x81\xEC\xD0\x01\x00\x00\x0F\x29\x70\xE8\x48\x8D\x4D\x00"
+				"windows64"	"\x48\x8B\xC4\x48\x89\x58\x08\x48\x89\x70\x10\x48\x89\x78\x18\x4C\x89\x70\x20\x55\x48\x8D\xA8\x18\xFF\xFF\xFF\x48\x81\xEC\xE0\x01\x00\x00\x0F\x29\x70\xE8\x48\x8D\x4D\x00"
 			}
 			// Find data xref of string "weapon_*", should be taken to ppszIgnoredClasses static char* array in CTraceFilterValidForDecal::ShouldHitEntity
 			// CTraceFilterSimple::ShouldHitEntity called with 2 params
@@ -317,7 +317,7 @@
 			"__GetAnimationEvent__"
 			{
 				"library"		"server"
-				"windows"		"\x55\x8B\xEC\x53\x56\x8B\x75\x08\x57\x85\xF6\x0F\x84\x2A\x2A\x2A\x2A\x8B\xCE"
+				"windows"		"\x55\x8B\xEC\x51\xF3\x0F\x10\x45\x18\x53\x56\x8B\x75\x08\xF3\x0F\x11\x45\xFC\x57\x85\xF6\x0F\x84\x2A\x2A\x2A\x2A"
 				"linux"			"@_Z17GetAnimationEventP10CStudioHdriP11animevent_tffi"
 				"linux64"			"@_Z17GetAnimationEventP10CStudioHdriP11animevent_tffi"
 				"windows64"	"\x48\x89\x5C\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xEC\x30\x0F\x29\x74\x24\x20\x0F\x28\xF3\x49\x8B\xF0"
@@ -409,7 +409,7 @@
 			"CBaseEntity::TakeDamage"
 			{
 				"library"		"server"
-				"windows"		"\x55\x8B\xEC\x81\xEC\x98\x00\x00\x00\x53\x56\x57\x8B\xF9\x8B\x0D\x2A\x2A\x2A\x2A"
+				"windows"		"\x55\x8B\xEC\x81\xEC\x98\x00\x00\x00\x53\x56\x8B\x75\x08\x57\x8B\xF9\x8B\x0D\x2A\x2A\x2A\x2A\x85\xC9"
 				"linux"			"@_ZN11CBaseEntity10TakeDamageERK15CTakeDamageInfo"
 				"linux64"			"@_ZN11CBaseEntity10TakeDamageERK15CTakeDamageInfo"
 				"windows64"	"\x40\x55\x53\x57\x48\x8D\x6C\x24\xB9\x48\x81\xEC\x00\x01\x00\x00\x48\x8B\xF9\x48\x8B\xDA"
@@ -429,7 +429,7 @@
 			"CBaseAnimating::SetPoseParameter"
 			{
 				"library"		"server"
-				"windows"		"\x55\x8B\xEC\x51\x8B\x45\x2A\xD9\x45"
+				"windows"		"\x55\x8B\xEC\x51\x8B\x45\x08\x57\x8B\xF9\x85\xC0\x74\x2A\x56\x8B\x75\x0C\x85\xF6\x78\x2A\xD9\x45\x10"
 				"linux"			"@_ZN14CBaseAnimating16SetPoseParameterEP10CStudioHdrif"
 				"linux64"			"@_ZN14CBaseAnimating16SetPoseParameterEP10CStudioHdrif"
 				"windows64"	"\x48\x89\x5C\x24\x08\x57\x48\x83\xEC\x30\x0F\x29\x74\x24\x20\x0F\x28\xF3\x49\x63\xD8\x48\x8B\xC2"
@@ -571,7 +571,7 @@
 				"windows"
 				{
 					"signature"	"CNavMesh::Load"
-					"read"		"687"
+					"read"		"679"
 				}
 				"windows64"
 				{
@@ -603,22 +603,36 @@
 				"windows"
 				{
 					"signature"	"__GetAnimationEvent__"
-					"offset"	"131"
+					"offset"	"143"
 				}
 				"linux"
 				{
 					"signature"	"__GetAnimationEvent__"
-					"offset"	"205"
+					"offset"	"223"
 				}
 				"linux64"
 				{
 					"signature"	"__GetAnimationEvent__"
-					"offset"	"234"
+					"offset"	"209"
 				}
 				"windows64"
 				{
 					"signature"	"__GetAnimationEvent__"
 					"offset"	"165"
+				}
+			}
+			// TF2 build 27245827 emits a second legacy event comparison on Linux.
+			"GetAnimationEvent_Second"
+			{
+				"linux"
+				{
+					"signature"	"__GetAnimationEvent__"
+					"offset"	"388"
+				}
+				"linux64"
+				{
+					"signature"	"__GetAnimationEvent__"
+					"offset"	"285"
 				}
 			}
 		}
