@@ -68,32 +68,53 @@ bool CBaseAnimating::Init(SourceMod::IGameConfig* config, char* error, size_t ma
 	VAR_OFFSET_SET(m_pStudioHdr, VAR_OFFSET(m_OnIgnite) + sizeof(COutputEvent));
 	END_VAR;
 
-	void* aVal = nullptr;
-	if (!config->GetAddress("GetAnimationEvent", &aVal) || !aVal)
-	{
-		snprintf(error, maxlength, "Failed to retrieve GetAnimationEvent address!");
-		return false;
-	}
-
 	constexpr uint32_t extendedEventLimit = 9999;
-	uint32_t eventLimit;
-	std::memcpy(&eventLimit, aVal, sizeof(eventLimit));
-	if (eventLimit == extendedEventLimit)
-		return true;
+#ifdef __linux__
+	// The current Linux compiler emits separate legacy-event comparisons in
+	// the looping and non-looping paths. Both must agree.
+	const char* patchNames[] = {"GetAnimationEvent", "GetAnimationEvent_Second"};
+#else
+	const char* patchNames[] = {"GetAnimationEvent"};
+#endif
+	void* patchAddresses[sizeof(patchNames) / sizeof(patchNames[0])] = {};
 
-	// The engine compares against EVENT_CLIENT or EVENT_CLIENT - 1 depending on the compiler.
-	if (eventLimit != EVENT_CLIENT && eventLimit != EVENT_CLIENT - 1)
+	// Validate every required site before changing any engine instructions.
+	for (size_t i = 0; i < sizeof(patchNames) / sizeof(patchNames[0]); ++i)
 	{
-		snprintf(error, maxlength, "Unexpected GetAnimationEvent limit (%u). Check gamedata.", eventLimit);
-		return false;
+		void* address = nullptr;
+		if (!config->GetAddress(patchNames[i], &address) || !address)
+		{
+			snprintf(error, maxlength, "Failed to retrieve %s address!", patchNames[i]);
+			return false;
+		}
+
+		uint32_t eventLimit;
+		std::memcpy(&eventLimit, address, sizeof(eventLimit));
+		if (eventLimit == extendedEventLimit)
+			continue;
+
+		// The engine compares against EVENT_CLIENT or EVENT_CLIENT - 1 depending on the compiler.
+		if (eventLimit != EVENT_CLIENT && eventLimit != EVENT_CLIENT - 1)
+		{
+			snprintf(error, maxlength, "Unexpected %s limit (%u). Check gamedata.", patchNames[i], eventLimit);
+			return false;
+		}
+		patchAddresses[i] = address;
 	}
 
-	if (!SourceHook::SetMemAccess(aVal, sizeof(extendedEventLimit), SH_MEM_READ | SH_MEM_WRITE | SH_MEM_EXEC))
+	for (void* address : patchAddresses)
 	{
-		snprintf(error, maxlength, "Failed to make the GetAnimationEvent patch writable!");
-		return false;
+		if (address && !SourceHook::SetMemAccess(address, sizeof(extendedEventLimit), SH_MEM_READ | SH_MEM_WRITE | SH_MEM_EXEC))
+		{
+			snprintf(error, maxlength, "Failed to make the GetAnimationEvent patch writable!");
+			return false;
+		}
 	}
-	std::memcpy(aVal, &extendedEventLimit, sizeof(extendedEventLimit));
+	for (void* address : patchAddresses)
+	{
+		if (address)
+			std::memcpy(address, &extendedEventLimit, sizeof(extendedEventLimit));
+	}
 
 	return true;
 }
